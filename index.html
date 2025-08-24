@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wheel of Life — 7 Areas of Mastery</title>
+  <style>
+    :root{
+      --c-body:#2563eb; --c-emotions:#f59e0b; --c-relationships:#ef4444;
+      --c-time:#8b5cf6; --c-career:#10b981; --c-finances:#14b8a6; --c-contribution:#ec4899;
+      --border:#e2e8f0; --text:#0f172a;
+    }
+    body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;background:#fff;color:var(--text)}
+    .container{max-width:1100px;margin:0 auto;padding:20px}
+    h1{margin:0 0 10px 0;font-size:20px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+    .card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:16px}
+    label{font-size:14px}
+
+    /* Left column sliders */
+    .area{display:grid;grid-template-columns:150px 1fr 34px;align-items:center;gap:10px;margin:8px 0;padding:8px;border:1px solid var(--border);border-radius:10px}
+    .area label{font-size:13px}
+    .area input[type=range]{appearance:none;height:4px;background:#f1f5f9;border-radius:999px;outline:none}
+    .area input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:#111827;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+    .val{min-width:28px;text-align:right;font-size:13px;color:#0f172a}
+
+    /* Buttons */
+    .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+    button{border-radius:6px;border:1px solid var(--border);padding:6px 10px;background:#fff;cursor:pointer}
+    button.primary{background:#111827;color:#fff;border-color:#111827;font-weight:700}
+
+    /* Canvas */
+    canvas{width:100%;max-width:420px;height:auto;display:block;margin:0 auto;background:#fff;border:1px solid var(--border);border-radius:12px}
+    #summary{margin-top:8px;font-size:14px}
+
+    #copyFallback{position:absolute;left:-9999px;top:-9999px;opacity:0}
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Wheel of Life — 7 Areas of Mastery</h1>
+  <div class="grid">
+    <!-- LEFT: inputs -->
+    <section class="card">
+      <h2 style="font-size:16px;margin-top:0">Rate Each Area (0–10)</h2>
+      <div class="area" data-k="body"><label>Body (Health & Vitality)</label><input id="body" type="range" min="0" max="10" value="5"><div class="val" id="val-body">5</div></div>
+      <div class="area" data-k="emotions"><label>Emotions & Meaning</label><input id="emotions" type="range" min="0" max="10" value="5"><div class="val" id="val-emotions">5</div></div>
+      <div class="area" data-k="relationships"><label>Relationships</label><input id="relationships" type="range" min="0" max="10" value="5"><div class="val" id="val-relationships">5</div></div>
+      <div class="area" data-k="time"><label>Time & Life Management</label><input id="time" type="range" min="0" max="10" value="5"><div class="val" id="val-time">5</div></div>
+      <div class="area" data-k="career"><label>Work / Career / Mission</label><input id="career" type="range" min="0" max="10" value="5"><div class="val" id="val-career">5</div></div>
+      <div class="area" data-k="finances"><label>Finances</label><input id="finances" type="range" min="0" max="10" value="5"><div class="val" id="val-finances">5</div></div>
+      <div class="area" data-k="contribution"><label>Contribution & Spiritual Growth</label><input id="contribution" type="range" min="0" max="10" value="5"><div class="val" id="val-contribution">5</div></div>
+      <div class="btns">
+        <button id="copy">Copy</button>
+        <button id="reset">Reset</button>
+      </div>
+      <textarea id="copyFallback"></textarea>
+    </section>
+
+    <!-- RIGHT: visual -->
+    <section class="card" style="display:flex;flex-direction:column;gap:6px">
+      <h2 style="font-size:16px;margin:0">Visual</h2>
+      <canvas id="wheel" width="420" height="420"></canvas>
+      <div id="summary"></div>
+    </section>
+  </div>
+</div>
+<script>
+const areas=[
+ {key:'body',label:'Body',color:getCSS('--c-body')},
+ {key:'emotions',label:'Emotions & Meaning',color:getCSS('--c-emotions')},
+ {key:'relationships',label:'Relationships',color:getCSS('--c-relationships')},
+ {key:'time',label:'Time',color:getCSS('--c-time')},
+ {key:'career',label:'Career',color:getCSS('--c-career')},
+ {key:'finances',label:'Finances',color:getCSS('--c-finances')},
+ {key:'contribution',label:'Contribution & Spiritual Growth',color:getCSS('--c-contribution')},
+];
+function getCSS(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+const sliders=Object.fromEntries(areas.map(a=>[a.key,document.getElementById(a.key)]));
+const canvas=document.getElementById('wheel');
+const ctx=canvas.getContext('2d');
+const copyFallback=document.getElementById('copyFallback');
+function values(){return areas.map(a=>({...a,value:+sliders[a.key].value}));}
+function updateValueLabels(){for(const a of areas){document.getElementById(`val-${a.key}`).textContent=sliders[a.key].value;}}
+
+function roundedRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+
+function drawWheel(){
+ const vals=values();const W=canvas.width,H=canvas.height;ctx.clearRect(0,0,W,H);
+ const cx=W/2,cy=H/2,R=170,inner=40;const slice=(Math.PI*2)/vals.length;
+ ctx.save();ctx.translate(cx,cy);
+ ctx.strokeStyle='#e5e7eb';for(let r=inner;r<=R;r+=(R-inner)/5){ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();}
+ ctx.strokeStyle='#cbd5e1';vals.forEach((v,i)=>{const a=i*slice-Math.PI/2;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a)*R,Math.sin(a)*R);ctx.stroke();});
+ ctx.beginPath();vals.forEach((v,i)=>{const a=i*slice-Math.PI/2;const r=inner+(v.value/10)*(R-inner);const x=Math.cos(a)*r;const y=Math.sin(a)*r;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});ctx.closePath();ctx.fillStyle='rgba(17,24,39,0.10)';ctx.fill();ctx.strokeStyle='#111827';ctx.lineWidth=2;ctx.stroke();
+ ctx.font='12px system-ui';ctx.fillStyle='var(--text)';
+ vals.forEach((v,i)=>{const a=i*slice-Math.PI/2;const r=R+16;const x=Math.cos(a)*r;const y=Math.sin(a)*r;ctx.textAlign=Math.abs(Math.cos(a))<0.3?'center':(Math.cos(a)>0?'left':'right');ctx.textBaseline='middle';ctx.fillText(v.label,x,y);});
+ vals.forEach((v,i)=>{
+   const a=i*slice-Math.PI/2;const r=inner+(v.value/10)*(R-inner);const x=Math.cos(a)*r;const y=Math.sin(a)*r;
+   ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fillStyle=v.color;ctx.fill();
+   const tx=x + (Math.cos(a)*16); const ty=y + (Math.sin(a)*16);
+   const text=String(v.value); ctx.font='12px system-ui'; const padX=6; const h=18; const w=ctx.measureText(text).width + padX*2; const rx=tx - w/2; const ry=ty - h/2;
+   ctx.fillStyle='rgba(0,0,0,0.06)'; roundedRect(rx,ry,w,h,8); ctx.fill();
+   ctx.fillStyle=v.color; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(text, tx, ty+0.5);
+ });
+ ctx.restore();
+}
+
+function analyze(){
+ const vals=values();
+ const sorted=[...vals].sort((a,b)=>b.value-a.value);const top=sorted.slice(0,2);const low=sorted[sorted.length-1];
+ document.getElementById('summary').textContent=`Top: ${top.map(t=>t.label+` (${t.value})`).join(', ')} | Lowest: ${low.label} (${low.value})`;
+ drawWheel();
+}
+
+async function copyTextToClipboard(text){
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try { await navigator.clipboard.writeText(text); alert('Scores copied to clipboard.'); return; } catch(e){}
+  }
+  copyFallback.value = text; copyFallback.select(); copyFallback.setSelectionRange(0, text.length);
+  try { const ok = document.execCommand('copy'); alert(ok ? 'Scores copied to clipboard.' : 'Copy failed.'); } catch(e) { alert('Copy failed. Select and copy manually:\n\n'+text); }
+}
+
+function buildScoresText(){
+  const vals=values();
+  const lines = vals.map(v=>`${v.label}: ${v.value}`);
+  return lines.join('\n');
+}
+
+function refresh(){ updateValueLabels(); analyze(); }
+Object.values(sliders).forEach(sl=>sl.addEventListener('input', refresh));
+
+document.getElementById('copy').addEventListener('click',()=> copyTextToClipboard(buildScoresText()));
+
+document.getElementById('reset').addEventListener('click',()=>{
+  for (const k in sliders) { sliders[k].value = 5; }
+  refresh(); document.getElementById('summary').textContent='';
+});
+
+refresh();
+</script>
+</body>
+</html>
